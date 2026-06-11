@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>トランジスタ点滅回路 実践・応用クイズ</title>
+    <!-- Chosen Palette: Clean & Engaging Neutrals with Warm Amber and Fresh Emerald -->
+    <!-- Application Structure Plan: A clean, step-by-step interactive quiz application. Standardized navigation is handled via state-driven views: Welcome, Quiz, and Results. State manages current question index, selected answers, score, and whether a hint or answer rationale is revealed. This structure maximizes focus on one question at a time while providing instant, high-quality educational feedback (rationales). -->
+    <!-- Visualization & Content Choices: 
+         1. Score Breakdown -> Goal: Compare -> Chart.js Donut Chart -> Interactive score breakdown at the end -> Shows success rate visually.
+         2. Progress Bar -> Goal: Progress -> Tailwind CSS animated width div -> Tracks quiz progression.
+         3. Multiple Choice Cards -> Goal: Interact -> Active Tailwind card components -> Handles selection and feedback. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            background-color: #fefcfb;
+            color: #292524;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 320px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 240px;
+            max-height: 240px;
+        }
+        .option-card {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .option-card:hover:not(.disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+        }
+    </style>
+</head>
+<body class="bg-stone-50 min-h-screen flex flex-col justify-between">
+
+    <!-- Header -->
+    <header class="bg-stone-950 text-stone-100 shadow-md py-4">
+        <div class="max-w-3xl mx-auto px-4 flex items-center justify-between">
+            <div class="flex items-center gap-2 font-bold text-lg tracking-wide">
+                <span class="text-2xl">🔋</span> トランジスタ点滅回路 クイズ
+            </div>
+            <span class="text-xs bg-stone-800 text-stone-300 px-3 py-1 rounded-full border border-stone-700">実践・応用編</span>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="max-w-3xl w-full mx-auto px-4 py-8 flex-grow flex flex-col justify-center">
+
+        <!-- Welcome View -->
+        <div id="welcome-view" class="bg-white p-8 rounded-2xl shadow-sm border border-stone-200 text-center space-y-6">
+            <div class="text-6xl animate-bounce">⚡</div>
+            <h1 class="text-2xl md:text-3xl font-extrabold text-stone-800">
+                トランジスタ点滅回路<br>
+                <span class="text-amber-500">実践・応用クイズに挑戦！</span>
+            </h1>
+            <p class="text-stone-600 max-w-lg mx-auto text-sm md:text-base leading-relaxed">
+                このクイズでは、トランジスタ・コンデンサ（C）・抵抗（R）で作るチカチカ回路の仕組みや、おもしろい改造実験、安全対策について全10問が出題されます。
+                <br><br>
+                実際の工作や実験をイメージしながら、全問正解の「トランジスタマスター」を目指しましょう！
+            </p>
+            <div class="pt-4">
+                <button onclick="startQuiz()" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-10 rounded-full shadow-md hover:shadow-lg transition transform hover:scale-105 text-lg">
+                    クイズをはじめる 🚀
+                </button>
+            </div>
+        </div>
+
+        <!-- Quiz View (Hidden initially) -->
+        <div id="quiz-view" class="hidden bg-white p-6 md:p-8 rounded-2xl shadow-sm border border-stone-200 space-y-6">
+            <!-- Progress Section -->
+            <div class="space-y-2">
+                <div class="flex justify-between items-center text-xs md:text-sm font-semibold text-stone-500">
+                    <span id="question-counter">第 1 問 / 10 問</span>
+                    <span id="score-counter">スコア: 0</span>
+                </div>
+                <div class="w-full bg-stone-100 rounded-full h-2">
+                    <div id="progress-bar" class="bg-amber-500 h-2 rounded-full transition-all duration-300" style="width: 10%"></div>
+                </div>
+            </div>
+
+            <!-- Question Box -->
+            <div class="bg-stone-50 p-5 rounded-xl border border-stone-150">
+                <h2 id="question-text" class="text-base md:text-lg font-bold text-stone-800 leading-relaxed">
+                    質問テキストがここに入ります。
+                </h2>
+            </div>
+
+            <!-- Hint Section -->
+            <div>
+                <button id="hint-toggle-btn" onclick="toggleHint()" class="text-sm text-stone-500 hover:text-amber-600 font-medium flex items-center gap-1 transition focus:outline-none">
+                    <span>💡</span> <span>ヒントを表示する</span>
+                </button>
+                <div id="hint-box" class="hidden mt-2 p-4 bg-amber-50/50 border border-amber-100 rounded-xl text-stone-700 text-sm leading-relaxed">
+                    ヒントメッセージがここに入ります。
+                </div>
+            </div>
+
+            <!-- Options Grid -->
+            <div id="options-container" class="grid grid-cols-1 gap-3">
+                <!-- Option cards will be injected here by JS -->
+            </div>
+
+            <!-- Feedback & Rationale Area -->
+            <div id="feedback-box" class="hidden p-5 rounded-xl border transition-all duration-300">
+                <div class="flex items-center gap-2 font-bold text-lg mb-2" id="feedback-title">
+                    <!-- Correct/Incorrect indicator -->
+                </div>
+                <p id="rationale-text" class="text-sm text-stone-700 leading-relaxed">
+                    解説文がここに入ります。
+                </p>
+            </div>
+
+            <!-- Navigation Button -->
+            <div class="flex justify-end pt-2">
+                <button id="next-btn" onclick="nextQuestion()" class="hidden bg-stone-900 hover:bg-stone-800 text-stone-100 font-bold py-3 px-8 rounded-full shadow-md transition disabled:opacity-50" disabled>
+                    次の問題へ ➔
+                </button>
+            </div>
+        </div>
+
+        <!-- Results View (Hidden initially) -->
+        <div id="results-view" class="hidden bg-white p-6 md:p-8 rounded-2xl shadow-sm border border-stone-200 space-y-8">
+            <div class="text-center space-y-3">
+                <div class="text-5xl" id="result-emoji">🎉</div>
+                <h2 class="text-2xl md:text-3xl font-extrabold text-stone-800" id="result-title">素晴らしい！</h2>
+                <p class="text-stone-500 text-sm md:text-base" id="result-summary">あなたの得点は 0/10 点でした。</p>
+            </div>
+
+            <!-- Performance Chart -->
+            <div class="py-2 border-y border-stone-100">
+                <h3 class="text-center text-xs font-bold text-stone-400 tracking-wider uppercase mb-3">結果データ分析</h3>
+                <div class="chart-container">
+                    <canvas id="scoreChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Review Accordion -->
+            <div class="space-y-4">
+                <h3 class="font-bold text-stone-800 border-l-4 border-amber-500 pl-2">問題のふりかえり</h3>
+                <div id="review-container" class="space-y-3 max-h-60 overflow-y-auto pr-1">
+                    <!-- Review items injected by JS -->
+                </div>
+            </div>
+
+            <!-- Replay Button -->
+            <div class="text-center pt-2">
+                <button onclick="resetQuiz()" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-10 rounded-full shadow-md transition transform hover:scale-105">
+                    もういちど挑戦する 🔄
+                </button>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-stone-900 text-stone-400 py-4 text-center text-xs border-t border-stone-800">
+        <p>© 2026 トランジスタ実験ラボ. All Rights Reserved.</p>
+    </footer>
+
+    <!-- Quiz Logic Script -->
+    <script>
+        const quizData = [
+            {
+                question: "点滅回路を作った後、LEDの点滅をもっとゆっくり（例えば1秒以上の間隔）にしたいと考えました。部品をどのように交換するのが良いでしょうか？",
+                options: [
+                    { text: "47μF のコンデンサを 100μF のものに交換する。", isCorrect: true, rationale: "コンデンサは電気をためるバケツのような役割をしており、容量（バケツのサイズ）が大きいほど充放電に時間がかかり、点滅のテンポがゆっくりになります。" },
+                    { text: "47μF のコンデンサを 10μF のものに交換する。", isCorrect: false, rationale: "容量を小さくすると電気がすぐにたまったり抜けたりするため、点滅スピードは逆に速くなってしまいます。" },
+                    { text: "電池を3本（4.5V）から4本（6V）に増やす。", isCorrect: false, rationale: "電圧を上げてもLEDは明るくなりますが、点滅のテンポ（周期）を大きく遅くする根本的な解決にはなりません。" },
+                    { text: "ベース抵抗を 47kΩ から 330Ω のものに交換する。", isCorrect: false, rationale: "ベース抵抗を小さくしすぎると、電流が流れすぎてトランジスタが壊れたり、発振（点滅）しなくなる原因になります。" }
+                ],
+                hint: "コンデンサを「電気をためるバケツ」と考えたとき、水がいっぱいになるまで時間をかけるにはどうすればよいか考えてみましょう。"
+            },
+            {
+                question: "左側のLEDは「一瞬だけピカッ」と光り、右側のLEDは「長く」光るように、左右の点滅リズムを変えたいです。どのようにコンデンサを配置すればよいでしょうか？",
+                options: [
+                    { text: "左側に 10μF、右側に 100μF のように違う容量のコンデンサをつける。", isCorrect: true, rationale: "左右で異なる容量のコンデンサを使うと、それぞれの充放電にかかる時間が変わるため、非対称でユニークなリズムの点滅を作り出すことができます。" },
+                    { text: "左右どちらも一番大きい 100μF のコンデンサをつける。", isCorrect: false, rationale: "左右を同じ大きな容量にすると、両方とも長くゆっくり光る均等なリズムになります。" },
+                    { text: "左側に赤色LED、右側に青色LEDをつなぐ。", isCorrect: false, rationale: "LEDの色（必要な電圧）が違うことでわずかにタイミングが変わる可能性はありますが、はっきりと時間を変える大きな効果は生み出せません。" },
+                    { text: "コンデンサをすべて外し、抵抗だけでつなぐ。", isCorrect: false, rationale: "コンデンサがないと時間を計る（電気をためる）仕組みがなくなるため、交互の点滅自体が起こらなくなってしまいます。" }
+                ],
+                hint: "左右の点灯時間を決めているのは、それぞれの側につながっている「電気をためる部品」の大きさです。"
+            },
+            {
+                question: "ベース抵抗の両端から伸ばしたワイヤーを指でギューッと触って、点滅スピードを速くする「人間導体実験」をしています。もっとスピードを速くしたい場合、どう工夫すればよいでしょうか？",
+                options: [
+                    { text: "指を少し水で濡らしてからワイヤーを触る。", isCorrect: true, rationale: "皮膚が濡れると人間の体の電気抵抗が小さくなり、回路に電気がより通りやすくなるため、充放電のスピードがさらに上がります。" },
+                    { text: "ゴム手袋をつけてからワイヤーを触る。", isCorrect: false, rationale: "ゴムは電気を通さない絶縁体であるため、人間の体を通る電気が遮断され、スピードは変化しなくなります。" },
+                    { text: "LEDの光る部分を指で強くつまむ。", isCorrect: false, rationale: "LEDの樹脂部分を触っても電気抵抗には影響を与えないため、点滅スピードは変わりません。" },
+                    { text: "片目をつぶって、片手だけで触る。", isCorrect: false, rationale: "人間の体を電気が通り抜ける経路（2つの接点）が必要なので、片手だけで1本ずつのワイヤーに触れても抵抗の変化は起きません。" }
+                ],
+                hint: "人間の体の「電気の通しやすさ」を変えるには、皮膚の表面をどんな状態にすれば電気が流れやすくなるかを考えます。"
+            },
+            {
+                question: "部品の「電解コンデンサ」をブレッドボードに挿そうとしています。コンデンサの側面に「黒い帯とマイナスマーク」が描かれていますが、これはどういう意味でしょうか？",
+                options: [
+                    { text: "足の挿す向きが決おり、マークがある方をマイナス側に向けてつなぐ必要がある。", isCorrect: true, rationale: "電解コンデンサには極性があり、逆向きに高い電圧をかけると内部のガスが膨張して破裂する危険があるため、正しい向きで接続する必要があります。" },
+                    { text: "足の挿す向きはどちらでも良く、ただのデザインとしてマークが描かれている。", isCorrect: false, rationale: "セラミックコンデンサなど極性のない部品もありますが、大きな容量を持つ電解コンデンサのマークは安全上の重要な目印です。" },
+                    { text: "このマークがある方は、必ずトランジスタのプラス側（コレクタ）につなぐ必要がある。", isCorrect: false, rationale: "マイナスマークがある側（短い足）は、回路の中で電位が低くなるグラウンド（マイナス）側に向けて接続しなければなりません。" },
+                    { text: "マークがある方の足は不要なので、根元から切り取って使う。", isCorrect: false, rationale: "コンデンサは2本の足で回路をつなぐことで機能するため、足を切ってしまうと部品として使えなくなります。" }
+                ],
+                hint: "電池にプラスとマイナスの向きがあるように、特定の電子部品にも「電気を流していい方向のルール」が存在します。"
+            },
+            {
+                question: "回路を何日も動かしたままにしてしまい、乾電池の電圧が4.5Vから1.5Vまで下がってしまいました。回路はどうなるでしょうか？",
+                options: [
+                    { text: "きれいな交互点滅ができなくなり、細かく震えるように光ったり、片方が点きっぱなしになる。", isCorrect: true, rationale: "トランジスタを確実にON/OFFさせるために必要な電圧が足りなくなると、動作が不安定になり（ハンチング発振）、不規則な挙動を示します。" },
+                    { text: "点滅のスピードが一定のまま、LEDの光の色が赤色から青色に変化する。", isCorrect: false, rationale: "LEDの光の色は使用されている半導体の素材で決まっているため、電圧が下がっても色が変わることはありません。" },
+                    { text: "全く同じリズムできれいに点滅し続けるが、電池が完全に0Vになるまで止まらない。", isCorrect: false, rationale: "トランジスタ回路が正常なスイッチングを行うには一定以上の電圧（しきい値）が必要なため、0Vになる前に正常な動作は停止します。" },
+                    { text: "コンデンサに無理な力がかかり、ポンッと音を立てて破裂する。", isCorrect: false, rationale: "コンデンサが破裂するのは、耐えられないほど高い電圧をかけた時や極性を間違えた時であり、電圧が低くなっただけで破裂することはありません。" }
+                ],
+                hint: "機械を動かすための「パワー」が足りなくなると、スイッチをしっかりオン・オフする力がなくなり、動きがおかしくなります。"
+            },
+            {
+                question: "ロボットの目にこの回路を使うため、LEDが「パッ」と点くのではなく、ホタルのように「じわ〜っ」とゆっくり光り、ゆっくり消えるようにしたいです。どう改造すればよいでしょうか？",
+                options: [
+                    { text: "LEDに並列に小さなコンデンサを追加するか、少し大きめの抵抗に交換する。", isCorrect: true, rationale: "光る部分にコンデンサの放電特性（ゆっくり電気が抜ける性質）を加えたり電流を絞ることで、デジタルなON/OFFの境界をぼかし、滑らかな明暗を作ることができます。" },
+                    { text: "回路に使っている 47μF のコンデンサをすべて外してしまう。", isCorrect: false, rationale: "コンデンサを全て外してしまうと、点滅のタイミングを作る要素がなくなり、光が変化することなくただ点灯したままになります。" },
+                    { text: "電源を乾電池から、家庭用のコンセント（100V）につなぎ変える。", isCorrect: false, rationale: "この回路に100Vの電圧をかけると、部品が一瞬で焼け焦げて火災や感電の重大な事故につながります。" },
+                    { text: "LEDのプラスとマイナスの向きを、左右両方とも逆向きに挿し直す。", isCorrect: false, rationale: "LEDには極性があり、逆向きに挿すと電流が遮断されるため、ホタルのようになるどころか全く光らなくなってしまいます。" }
+                ],
+                hint: "電気が一瞬で消えるのではなく、少しずつ「残り火」のように流れていくような通り道を作ってあげる工夫が必要です。"
+            },
+            {
+                question: "ブレッドボードで回路を組み立てて電池をつないだ直後、焦げくさいにおいがして、トランジスタが「あつっ！」となるほど熱くなっていました。まず最初に取るべき行動は何ですか？",
+                options: [
+                    { text: "すぐに電池（電源）を回路から外す。", isCorrect: true, rationale: "部品が異常に発熱しているのは配線間違いによるショート（短絡）で過大な電流が流れている証拠なので、一番に電気の供給を断つ必要があります。" },
+                    { text: "熱くなっているトランジスタに水をかけて冷やす。", isCorrect: false, rationale: "通電中の電子部品に水をかけると、新たなショートを引き起こしたり、感電の危険性があるため絶対に避けるべきです。" },
+                    { text: "そのまま5分ほど待って、自然に直るか観察する。", isCorrect: false, rationale: "異常発熱を放置すると部品が完全に壊れるだけでなく、電池の破裂や火傷、火災に発展する恐れがあります。" },
+                    { text: "電池をもう1本追加して、電気の力で無理やり動かしてみる。", isCorrect: false, rationale: "電気が流れすぎて異常が起きている状態なので、さらに電圧を上げると被害を急激に悪化させます。" }
+                ],
+                hint: "機械がおかしい動きをしたり危険なサインを出した時、被害を広げないための「一番大元」の対処を考えます。"
+            },
+            {
+                question: "実験用の単3電池3本（4.5V）の電池ボックスが見当たりません。小学生がこの回路を安全に動かすための代わりの電源として、最も適しているものはどれですか？",
+                options: [
+                    { text: "単3電池を4本使った、6Vの電池ボックス。", isCorrect: true, rationale: "この工作で使う一般的なトランジスタやコンデンサは、3V〜6V程度の乾電池の電圧であれば安全に、かつ設計通りに動作させることができます。" },
+                    { text: "スマートフォンの充電器のコードを切ってつなぐ（5V）。", isCorrect: false, rationale: "USB電源は5Vですが、誤ってショートさせた時に大電流が流れる可能性があり、保護回路の知識がない小学生のむき出しの実験には不向きです。" },
+                    { text: "自動車用の12Vバッテリー。", isCorrect: false, rationale: "12Vは回路の部品にかかる負担が大きく、またバッテリーの電流供給能力が高すぎるため、ショート時の火花の危険性が非常に高いです。" },
+                    { text: "下敷きをこすって集めた静電気。", isCorrect: false, rationale: "静電気は電圧は数千ボルトと非常に高いですが、電流がほんの一瞬しか流れないため、LEDを継続的に点滅させるパワーとしては使えません。" }
+                ],
+                hint: "安全シートの「3つの約束」で、推奨されている電気の強さ（ボルト数）と種類を思い出してみましょう。"
+            },
+            {
+                question: "お友達3人で手をつないで輪になり、両端の人がベース抵抗から伸ばしたワイヤーを握りました。この時、3人の体は回路の中で「何という部品」の代わりとして働いていますか？",
+                options: [
+                    { text: "抵抗", isCorrect: true, rationale: "人間の体は水分を含んでいるためわずかに電気を通しますが、金属ほどスムーズには通さないため、電球の光を弱めるような「電気の抵抗」として働きます。" },
+                    { text: "コンデンサ", isCorrect: false, rationale: "コンデンサは電気をためる性質（静電容量）を主目的とする部品であり、手をつないで電気を通り抜けさせている状態とは異なります。" },
+                    { text: "電池", isCorrect: false, rationale: "人間の体自体が継続的に4.5Vの電圧を生み出してLEDを光らせるエネルギー源（電源）になるわけではありません。" },
+                    { text: "LED", isCorrect: false, rationale: "LEDは電気を光のエネルギーに変換する半導体部品ですが、人間の体に電気を通しても光を放つわけではありません。" }
+                ],
+                hint: "電気を通しにくいけれど、ほんの少しだけ通す。この性質を持った、回路の電流をコントロールする基本部品の名前です。"
+            },
+            {
+                question: "ブレッドボードに 2SC1815 トランジスタを挿し込みます。トランジスタの「平らな面（文字が書いてある面）」を自分に向けた時、3本の足は左から順番にどのような役割になっていますか？",
+                options: [
+                    { text: "エミッタ（E）、コレクタ（C）、ベース（B）", isCorrect: true, rationale: "日本の一般的な小信号トランジスタ（2SC1815など）は、平らな面を見たときに左から「E・C・B（エクボ）」の順でピンが配置されています。" },
+                    { text: "ベース（B）、コレクタ（C）、エミッタ（E）", isCorrect: false, rationale: "これは海外製のトランジスタ（2N3904など）に多いピン配置であり、2SC1815の並び順とは異なります。" },
+                    { text: "マイナス、プラス、グラウンド", isCorrect: false, rationale: "トランジスタの足は単純なプラス・マイナスではなく、電流の制御を行うための専用の名称と役割が割り当てされています。" },
+                    { text: "どれも同じ役割なので、順番は気にしなくてよい", isCorrect: false, rationale: "3本の足は内部でそれぞれ全く違う半導体の層につながっているため、順番を間違えると回路は絶対に動作しません。" }
+                ],
+                hint: "部品一覧のところで紹介されていた「左から〇・〇・〇」という覚え方のヒント（エクボ）を思い出しましょう。"
+            }
+        ];
+
+        let state = {
+            currentIndex: 0,
+            score: 0,
+            selectedAnswerIndex: null,
+            userAnswers: [],
+            chartInstance: null
+        };
+
+        function startQuiz() {
+            document.getElementById('welcome-view').classList.add('hidden');
+            document.getElementById('quiz-view').classList.remove('hidden');
+            state.currentIndex = 0;
+            state.score = 0;
+            state.userAnswers = [];
+            showQuestion();
+        }
+
+        function showQuestion() {
+            state.selectedAnswerIndex = null;
+            
+            // Toggle next button states
+            const nextBtn = document.getElementById('next-btn');
+            nextBtn.classList.add('hidden');
+            nextBtn.setAttribute('disabled', 'true');
+
+            // Hide feedback
+            const feedbackBox = document.getElementById('feedback-box');
+            feedbackBox.classList.add('hidden');
+
+            // Reset Hint
+            document.getElementById('hint-box').classList.add('hidden');
+            document.getElementById('hint-toggle-btn').querySelector('span:last-child').textContent = "ヒントを表示する";
+
+            // Get current question data
+            const qData = quizData[state.currentIndex];
+
+            // Render details
+            document.getElementById('question-counter').textContent = `第 ${state.currentIndex + 1} 問 / ${quizData.length} 問`;
+            document.getElementById('score-counter').textContent = `スコア: ${state.score}`;
+            document.getElementById('progress-bar').style.width = `${((state.currentIndex + 1) / quizData.length) * 100}%`;
+            document.getElementById('question-text').textContent = qData.question;
+            document.getElementById('hint-box').textContent = qData.hint;
+
+            // Render options
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+
+            qData.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = "option-card w-full text-left p-4 rounded-xl border border-stone-200 bg-stone-50/50 text-stone-700 font-medium text-sm md:text-base cursor-pointer hover:border-amber-400 hover:bg-amber-50/30 flex items-center justify-between";
+                btn.innerHTML = `<span>${opt.text}</span> <span class="text-xl font-bold transition-opacity duration-300 opacity-0 check-indicator"></span>`;
+                btn.onclick = () => selectOption(idx);
+                container.appendChild(btn);
+            });
+        }
+
+        function toggleHint() {
+            const hintBox = document.getElementById('hint-box');
+            const toggleText = document.getElementById('hint-toggle-btn').querySelector('span:last-child');
+            if (hintBox.classList.contains('hidden')) {
+                hintBox.classList.remove('hidden');
+                toggleText.textContent = "ヒントを隠す";
+            } else {
+                hintBox.classList.add('hidden');
+                toggleText.textContent = "ヒントを表示する";
+            }
+        }
+
+        function selectOption(selectedIndex) {
+            if (state.selectedAnswerIndex !== null) return; // Answer already locked
+
+            state.selectedAnswerIndex = selectedIndex;
+            state.userAnswers.push(selectedIndex);
+
+            const qData = quizData[state.currentIndex];
+            const isCorrect = qData.options[selectedIndex].isCorrect;
+
+            if (isCorrect) state.score++;
+            document.getElementById('score-counter').textContent = `スコア: ${state.score}`;
+
+            const optionButtons = document.querySelectorAll('.option-card');
+            optionButtons.forEach((btn, idx) => {
+                btn.classList.add('disabled');
+                btn.style.cursor = 'default';
+                const indicator = btn.querySelector('.check-indicator');
+
+                if (qData.options[idx].isCorrect) {
+                    btn.classList.remove('border-stone-200', 'bg-stone-50/50', 'hover:border-amber-400', 'hover:bg-amber-50/30');
+                    btn.classList.add('border-emerald-500', 'bg-emerald-50', 'text-emerald-900');
+                    indicator.textContent = "✔";
+                    indicator.classList.remove('opacity-0');
+                    indicator.classList.add('text-emerald-600');
+                } else if (idx === selectedIndex) {
+                    btn.classList.remove('border-stone-200', 'bg-stone-50/50', 'hover:border-amber-400', 'hover:bg-amber-50/30');
+                    btn.classList.add('border-rose-500', 'bg-rose-50', 'text-rose-900');
+                    indicator.textContent = "✖";
+                    indicator.classList.remove('opacity-0');
+                    indicator.classList.add('text-rose-600');
+                }
+            });
+
+            // Display feedback box
+            const feedbackBox = document.getElementById('feedback-box');
+            const feedbackTitle = document.getElementById('feedback-title');
+            const rationaleText = document.getElementById('rationale-text');
+
+            feedbackBox.classList.remove('hidden');
+            if (isCorrect) {
+                feedbackBox.className = "p-5 rounded-xl border border-emerald-200 bg-emerald-50/30 transition-all duration-300";
+                feedbackTitle.className = "flex items-center gap-2 font-bold text-lg text-emerald-800 mb-1";
+                feedbackTitle.innerHTML = "<span>🎉</span><span>正解です！</span>";
+            } else {
+                feedbackBox.className = "p-5 rounded-xl border border-rose-200 bg-rose-50/30 transition-all duration-300";
+                feedbackTitle.className = "flex items-center gap-2 font-bold text-lg text-rose-800 mb-1";
+                feedbackTitle.innerHTML = "<span>😥</span><span>おしい！不正解です</span>";
+            }
+            rationaleText.textContent = qData.options[selectedIndex].rationale;
+
+            // Show and enable Next button
+            const nextBtn = document.getElementById('next-btn');
+            nextBtn.classList.remove('hidden');
+            nextBtn.removeAttribute('disabled');
+        }
+
+        function nextQuestion() {
+            state.currentIndex++;
+            if (state.currentIndex < quizData.length) {
+                showQuestion();
+            } else {
+                showResults();
+            }
+        }
+
+        function showResults() {
+            document.getElementById('quiz-view').classList.add('hidden');
+            document.getElementById('results-view').classList.remove('hidden');
+
+            const percentage = (state.score / quizData.length) * 100;
+            document.getElementById('result-summary').textContent = `あなたの得点は ${state.score} / ${quizData.length} 点でした（正解率 ${percentage}%）。`;
+
+            let emoji = "🎉";
+            let title = "素晴らしい！";
+            if (percentage === 100) {
+                emoji = "🏆";
+                title = "トランジスタ・完全マスター！";
+            } else if (percentage >= 70) {
+                emoji = "✨";
+                title = "素晴らしい理解度です！";
+            } else if (percentage >= 40) {
+                emoji = "💡";
+                title = "その調子！もう一歩です";
+            } else {
+                emoji = "🛠️";
+                title = "実験シートを見直してみよう！";
+            }
+
+            document.getElementById('result-emoji').textContent = emoji;
+            document.getElementById('result-title').textContent = title;
+
+            // Build Reviews list
+            const reviewContainer = document.getElementById('review-container');
+            reviewContainer.innerHTML = '';
+
+            quizData.forEach((q, qIdx) => {
+                const userChoice = state.userAnswers[qIdx];
+                const isUserCorrect = q.options[userChoice].isCorrect;
+
+                const detail = document.createElement('details');
+                detail.className = `p-4 rounded-xl border text-sm transition-all ${isUserCorrect ? 'border-emerald-100 bg-emerald-50/10' : 'border-rose-100 bg-rose-50/10'}`;
+                
+                const summary = document.createElement('summary');
+                summary.className = "font-bold cursor-pointer text-stone-700 hover:text-stone-900 select-none flex items-center justify-between";
+                summary.innerHTML = `
+                    <span class="flex items-center gap-2">
+                        <span>${isUserCorrect ? '🟢' : '🔴'}</span>
+                        <span>第 ${qIdx + 1} 問: ${q.question.substring(0, 18)}...</span>
+                    </span>
+                `;
+                
+                const content = document.createElement('div');
+                content.className = "mt-3 space-y-2 text-stone-600 border-t border-stone-100 pt-3";
+                
+                let optsListHtml = q.options.map((opt, oIdx) => {
+                    let badge = '';
+                    if (opt.isCorrect) badge = '<span class="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-bold ml-2">正解</span>';
+                    if (oIdx === userChoice && !opt.isCorrect) badge = '<span class="text-xs bg-rose-100 text-rose-800 px-2 py-0.5 rounded font-bold ml-2">あなたの回答</span>';
+                    return `<li class="py-1 ${opt.isCorrect ? 'text-emerald-700 font-semibold' : oIdx === userChoice ? 'text-rose-600 font-semibold' : ''}">${opt.text} ${badge}</li>`;
+                }).join('');
+
+                content.innerHTML = `
+                    <p class="font-bold text-stone-800 mb-1">問題: ${q.question}</p>
+                    <ul class="list-disc pl-5 space-y-1 mb-2">${optsListHtml}</ul>
+                    <p class="bg-white p-3 rounded-lg border border-stone-100 text-xs text-stone-500 leading-relaxed"><strong class="text-stone-700 block mb-1">💡 解説:</strong>${q.options[userChoice].rationale}</p>
+                `;
+
+                detail.appendChild(summary);
+                detail.appendChild(content);
+                reviewContainer.appendChild(detail);
+            });
+
+            // Initialize Score Chart
+            initChart();
+        }
+
+        function initChart() {
+            if (state.chartInstance) {
+                state.chartInstance.destroy();
+            }
+
+            const ctx = document.getElementById('scoreChart').getContext('2d');
+            const correctCount = state.score;
+            const incorrectCount = quizData.length - state.score;
+
+            state.chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['正解', '不正解'],
+                    datasets: [{
+                        data: [correctCount, incorrectCount],
+                        backgroundColor: ['#10b981', '#f43f5e'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                boxWidth: 12,
+                                font: {
+                                    size: 11
+                                }
+                            }
+                        }
+                    },
+                    cutout: '70%'
+                }
+            });
+        }
+
+        function resetQuiz() {
+            document.getElementById('results-view').classList.add('hidden');
+            document.getElementById('welcome-view').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
